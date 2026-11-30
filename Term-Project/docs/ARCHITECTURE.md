@@ -16,8 +16,8 @@ Status key: ✅ implemented, ⏳ planned (file exists as a stub).
 | Algorithm interface | [algorithms/base.py](../src/dtc/algorithms/base.py), [registry.py](../src/dtc/algorithms/registry.py) | An abstract `Algorithm` with `create_processors`, `raise_alert` and `start_round`. A registry maps names like `"coin_rand"` to classes. | ✅ |
 | Adversaries | [adversary/oblivious.py](../src/dtc/adversary/oblivious.py), [base.py](../src/dtc/adversary/base.py), [\_\_init\_\_.py](../src/dtc/adversary/__init__.py) | `uniform`, `single_node`, `few_nodes`, `bursty` and `permutation`, matching the names in the configs. | ✅ |
 | Trial creation | [experiments/config.py](../src/dtc/experiments/config.py) | `TrialSpec` is one trial. `compute_w` turns `w_factor` into `w`, and `expand_trials` expands a YAML config into every trial. | ✅ |
-| Trial execution | [experiments/run.py](../src/dtc/experiments/run.py) | `run_trial(spec)` builds everything, runs it, and returns a `TrialResult` matching [DATA_FORMATS.md](DATA_FORMATS.md). | ✅ |
-| Experiment CLI (parallel seeds, CSV output) | [experiments/run.py](../src/dtc/experiments/run.py) `main()` | Runs every trial in a config and writes `data/results/<name>.csv`. | ⏳ |
+| Trial execution | [experiments/run.py](../src/dtc/experiments/run.py) | `run_trial(spec)` builds everything, runs it, and returns a `TrialResult` matching [DATA_FORMATS.md](DATA_FORMATS.md). `run_trial_detailed` also returns per-layer load. | ✅ |
+| Experiment CLI (parallel trials, CSV output) | [experiments/run.py](../src/dtc/experiments/run.py) `main()` | `dtc-experiment CONFIG` runs every trial across worker processes and writes `data/results/<name>.csv` and `<name>_layers.csv`. Names are validated before any trial runs. | ✅ |
 | Layouts (tree and ring overlays) | [algorithms/layout.py](../src/dtc/algorithms/layout.py) | Heap-ordered tree layers (any `n`, exact paper layout when `n = 2^L - 1` or `2^L`) and ring order. | ✅ |
 | Centralized baseline | [algorithms/centralized.py](../src/dtc/algorithms/centralized.py) | Deterministic master-based counter. | ✅ |
 | LayeredRand, CoinRand, RingRand | [layered_rand.py](../src/dtc/algorithms/layered_rand.py), [coin_rand.py](../src/dtc/algorithms/coin_rand.py), [ring_rand.py](../src/dtc/algorithms/ring_rand.py) | The three algorithms (sequential model). LayeredRand and CoinRand share the tree end-of-round in [tree_round.py](../src/dtc/algorithms/tree_round.py). | ✅ |
@@ -25,7 +25,7 @@ Status key: ✅ implemented, ⏳ planned (file exists as a stub).
 | Adaptive adversary | [adversary/adaptive.py](../src/dtc/adversary/adaptive.py) | Aims triggers at processors that tend to receive coins. | ⏳ |
 | Derandomized variants | [derand/](../src/dtc/derand) | Deterministic parent-selection and Collection policies (the random baselines already exist, see above). | ⏳ |
 | Traces | [core/trace.py](../src/dtc/core/trace.py) | Optional JSONL event traces for the demo. | ⏳ |
-| Analysis | [analysis/](../src/dtc/analysis) | Result loading, plots and growth-rate fits. | ⏳ |
+| Analysis | [analysis/load.py](../src/dtc/analysis/load.py), [fits.py](../src/dtc/analysis/fits.py), [plots.py](../src/dtc/analysis/plots.py), [highlights.py](../src/dtc/analysis/highlights.py), [report.py](../src/dtc/analysis/report.py) | Load CSVs, summarize, fit growth models, and draw message, load, per-layer, rounds and presentation highlight figures. Run with `python -m dtc.analysis NAME`. Derandomization-specific plots will be added with the variants. | ✅ |
 | Demo | [demo/app.py](../demo/app.py) | Streamlit app that imports `dtc` directly. | ⏳ |
 
 ## 2. Package layers
@@ -157,7 +157,7 @@ flowchart LR
     P2["Phase 2<br/>core, metrics, baseline ✅"] --> P3["Phase 3<br/>LayeredRand, CoinRand<br/>(sequential) ✅"]
     P3 --> P4["Phase 4<br/>RingRand<br/>(sequential) ✅"]
     P4 --> P5["Phase 5<br/>concurrency layer<br/>(queues, round numbers)"]
-    P5 --> P6["Phase 6<br/>comparison experiments,<br/>plots"]
+    P5 --> P6["Phase 6<br/>comparison experiments,<br/>plots ✅ (tooling)"]
     P6 --> P7["Phase 7<br/>derandomized variants,<br/>adaptive adversary"]
     P7 --> P8["Phase 8<br/>report"]
 ```

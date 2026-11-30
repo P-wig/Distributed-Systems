@@ -89,6 +89,9 @@ class CentralizedProcessor(Processor):
 class Centralized(Algorithm):
     name = "centralized"
 
+    def layer_of(self, pid: int) -> int:
+        return 0 if pid == MASTER else 1
+
     def create_processors(self, network: Network) -> list[Processor]:
         self.start_round()
         return [CentralizedProcessor(i, network, self) for i in range(self.n)]

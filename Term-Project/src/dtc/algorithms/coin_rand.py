@@ -88,6 +88,10 @@ class CoinRand(Algorithm):
         super().__init__(n, w, rng)
         self.parent_selector = parent_selector or RandomParent(rng)
 
+    def layer_of(self, pid: int) -> int:
+        """Heap layer. Processors beyond the internal layers are leaf-only and all land in layer L."""
+        return heap_layer(pid)
+
     def create_processors(self, network: Network) -> list[Processor]:
         self.start_round()
         return [CoinProcessor(i, network, self) for i in range(self.n)]

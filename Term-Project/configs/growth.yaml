@@ -1,0 +1,8 @@
+# Growth-rate study: vary w at fixed n so the fits can separate log n from log w (PROJECT_PLAN.md, 4.3).
+# n^3 is capped at n <= 256 by the config loader. Roughly 2 minutes on 16 cores.
+name: growth
+algorithms: [centralized, layered_rand, coin_rand, ring_rand]
+n: [16, 64, 256]
+w_factor: [n_squared, n_squared_log_n, n_cubed]
+adversaries: [uniform, few_nodes]
+seeds: 10

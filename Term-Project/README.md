@@ -25,11 +25,24 @@ Implementation and comparison of LayeredRand, CoinRand and RingRand (the paper's
 ```
 python -m venv .venv
 .venv\Scripts\activate
-pip install -e ".[dev,demo]"
+pip install -e ".[dev,demo]"        # or: uv sync --extra dev --extra demo
 
 pytest
-dtc-experiment configs/smoke.yaml
+dtc-experiment configs/smoke.yaml    # writes data/results/smoke.csv and smoke_layers.csv
+python -m dtc.analysis comparison    # summary tables, growth fits and figures/ from data/results/comparison.csv
 streamlit run demo/app.py
 ```
 
-`dtc-experiment` and the demo are placeholders until implemented.
+`dtc-experiment CONFIG [--workers N] [--out-dir DIR]` runs every trial in parallel (all cores by default) and prints a size and time estimate first. Output is identical for any worker count. `python -m dtc.analysis NAME [NAME ...] [--adversary uniform]` accepts config names or CSV paths; several names are combined.
+
+| Config | Purpose | Approx. time (16 cores) |
+|---|---|---|
+| `smoke` | pipeline check | under 1 s |
+| `comparison` | all algorithms, n = 16 to 1024, `w = n^2`, 5 adversaries, 30 seeds | about 1.5 min |
+| `growth` | vary `w` at fixed `n` (`n^2`, `n^2 log n`, `n^3`) so the growth fits can separate `log n` from `log w` | about 2 min |
+| `scaling` | n = 4096, `w = n^2` (16.8M triggers per trial) | about 1 min |
+| `derandomization` | derandomized variants and the adaptive adversary | not runnable yet |
+
+Simulation speed is about 1M triggers per second per core. `w = n^3` is limited to `n <= 256` (enforced by the config loader), and `w = n^2 log n` at `n = 4096` would take about two hours, so it is not configured.
+
+The demo is a placeholder until implemented.

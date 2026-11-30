@@ -33,6 +33,24 @@ def test_derandomization_config_includes_variants():
     assert {t.variant for t in trials} == set(cfg.variants)
 
 
-@pytest.mark.parametrize("name", ["smoke", "comparison", "derandomization"])
+def test_w_factor_list_expands_per_factor():
+    cfg = load_config(CONFIGS / "growth.yaml")
+    assert cfg.w_factors == ["n_squared", "n_squared_log_n", "n_cubed"]
+    ws = {(t.n, t.w) for t in expand_trials(cfg)}
+    assert (16, 256) in ws and (16, 1024) in ws and (256, 256**3) in ws
+    assert len(ws) == 3 * 3
+
+
+def test_n_cubed_is_rejected_for_large_n(tmp_path):
+    path = tmp_path / "big.yaml"
+    path.write_text(
+        "name: big\nalgorithms: [centralized]\nn: [512]\nw_factor: n_cubed\nadversaries: [uniform]\nseeds: 1\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="n_cubed"):
+        load_config(path)
+
+
+@pytest.mark.parametrize("name", ["smoke", "comparison", "derandomization", "growth", "scaling"])
 def test_all_shipped_configs_load(name):
     assert expand_trials(load_config(CONFIGS / f"{name}.yaml"))

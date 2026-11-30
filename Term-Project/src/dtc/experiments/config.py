@@ -12,6 +12,9 @@ W_FACTORS = {
     "n_cubed": lambda n: n**3,
 }
 
+# w = n^3 is infeasible beyond this size (about 7e10 triggers at n = 4096); see PROJECT_PLAN.md 4.3.
+N_CUBED_MAX_N = 256
+
 
 def compute_w(n: int, w_factor: str) -> int:
     try:
@@ -37,7 +40,7 @@ class ExperimentConfig:
     name: str
     algorithms: list[str]
     n: list[int]
-    w_factor: str
+    w_factors: list[str]
     adversaries: list[str]
     seeds: int
     variants: list[str]
@@ -49,12 +52,18 @@ def load_config(path: str | Path) -> ExperimentConfig:
     missing = {"name", "algorithms", "n", "w_factor", "adversaries", "seeds"} - raw.keys()
     if missing:
         raise ValueError(f"{path}: missing keys {sorted(missing)}")
-    compute_w(2, raw["w_factor"])  # validates the name
+    w_factor = raw["w_factor"]
+    w_factors = [w_factor] if isinstance(w_factor, str) else list(w_factor)
+    for factor in w_factors:
+        compute_w(2, factor)  # validates the name
+    too_big = [n for n in raw["n"] if n > N_CUBED_MAX_N]
+    if "n_cubed" in w_factors and too_big:
+        raise ValueError(f"{path}: w_factor n_cubed is only allowed for n <= {N_CUBED_MAX_N}, got {too_big}")
     return ExperimentConfig(
         name=raw["name"],
         algorithms=list(raw["algorithms"]),
         n=list(raw["n"]),
-        w_factor=raw["w_factor"],
+        w_factors=w_factors,
         adversaries=list(raw["adversaries"]),
         seeds=int(raw["seeds"]),
         variants=list(raw.get("variants") or [""]),
@@ -62,12 +71,13 @@ def load_config(path: str | Path) -> ExperimentConfig:
 
 
 def expand_trials(cfg: ExperimentConfig) -> list[TrialSpec]:
-    """Cross product of algorithm x variant x n x adversary x seed (seeds are 0..seeds-1)."""
+    """Cross product of algorithm x variant x n x w_factor x adversary x seed (seeds 0..seeds-1)."""
     return [
-        TrialSpec(algorithm, n, compute_w(n, cfg.w_factor), adversary, seed, variant)
+        TrialSpec(algorithm, n, compute_w(n, w_factor), adversary, seed, variant)
         for algorithm in cfg.algorithms
         for variant in cfg.variants
         for n in cfg.n
+        for w_factor in cfg.w_factors
         for adversary in cfg.adversaries
         for seed in range(cfg.seeds)
     ]

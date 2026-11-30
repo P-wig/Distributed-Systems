@@ -1,0 +1,8 @@
+# Largest size from the plan: n = 4096 with w = n^2 (16.8M triggers per trial, 14-21 s each).
+# w = n^2 log n at this size would take about 12x longer per trial, so it is not included.
+name: scaling
+algorithms: [centralized, layered_rand, coin_rand, ring_rand]
+n: [4096]
+w_factor: n_squared
+adversaries: [uniform]
+seeds: 5

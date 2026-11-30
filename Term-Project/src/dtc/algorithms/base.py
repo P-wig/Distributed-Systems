@@ -38,6 +38,10 @@ class Algorithm(ABC):
     def raise_alert(self) -> None:
         self.alert_fired = True
 
+    def layer_of(self, pid: int) -> int:
+        """Layer used to aggregate per-layer load (0 for algorithms without layers)."""
+        return 0
+
     def start_round(self) -> None:
         """Record that a new round began (call once per round, including the first)."""
         assert self.network is not None
