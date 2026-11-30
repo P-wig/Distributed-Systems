@@ -70,8 +70,8 @@ def test_no_alert_reported_when_algorithm_never_fires():
     assert r.triggers_at_alert == 16
 
 
-def test_unknown_algorithm_and_variant():
+def test_unknown_algorithm_and_inapplicable_variant():
     with pytest.raises(KeyError):
         run_trial(TrialSpec("nope", 4, 16, "uniform", 0))
-    with pytest.raises(NotImplementedError):
-        run_trial(TrialSpec("toy", 4, 16, "uniform", 0, variant="hashed"))
+    with pytest.raises(ValueError, match="does not apply"):
+        run_trial(TrialSpec("toy", 4, 16, "uniform", 0, variant="hashed"))  # the toy has no random choice

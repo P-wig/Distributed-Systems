@@ -1,8 +1,11 @@
 # Derandomized variants against oblivious and adaptive adversaries (PROJECT_PLAN.md, 5.4).
+# The empty variant "" is the paper's randomized original, included as the baseline.
+# A variant that does not replace an algorithm's random choice is skipped for it
+# (load_feedback has no counterpart in RingRand).
 name: derandomization
 algorithms: [layered_rand, coin_rand, ring_rand]
-variants: [round_robin, hashed, staggered_round_robin, load_feedback]
+variants: ["", round_robin, staggered_round_robin, hashed, load_feedback]
 n: [16, 64, 256]
 w_factor: n_squared
-adversaries: [uniform, few_nodes, adaptive]
+adversaries: [uniform, few_nodes, single_node, adaptive]
 seeds: 30

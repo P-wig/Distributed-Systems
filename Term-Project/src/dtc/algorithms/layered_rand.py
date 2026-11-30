@@ -9,6 +9,7 @@ from dtc.algorithms.layout import heap_layer, layer_size, layer_start, num_layer
 from dtc.algorithms.registry import register
 from dtc.algorithms.tree_round import TreeRoundProcessor
 from dtc.core.network import Message, Network
+from dtc.core.outcome import TriggerOutcome
 from dtc.core.processor import Processor
 from dtc.derand.parent_selection import ParentSelector, RandomParent
 
@@ -42,6 +43,15 @@ class LayeredProcessor(TreeRoundProcessor):
         self.c += 1
         self._settle()
 
+    def outcome(self) -> TriggerOutcome:
+        if self.layer == 0:
+            return TriggerOutcome()  # the root never sends coins
+        needed = max(1, self.tau - self.c)
+        up = self.layer - 1
+        peek = getattr(self.selector, "peek", None)
+        target = None if peek is None else layer_start(up) + peek(self.pid, up, layer_size(up), self.round)
+        return TriggerOutcome(fires_coin=needed == 1, triggers_to_coin=needed, coin_target=target)
+
     def on_message(self, msg: Message) -> None:
         if msg.kind == "coin":
             if msg.round != self.round or self.ending:
@@ -65,6 +75,7 @@ class LayeredProcessor(TreeRoundProcessor):
 @register
 class LayeredRand(Algorithm):
     name = "layered_rand"
+    randomness = "parent"
 
     def __init__(
         self, n: int, w: int, rng: random.Random, parent_selector: ParentSelector | None = None
@@ -74,6 +85,9 @@ class LayeredRand(Algorithm):
 
     def layer_of(self, pid: int) -> int:
         return heap_layer(pid)
+
+    def trigger_outcome(self, pid: int) -> TriggerOutcome:
+        return self.network.processors[pid].outcome()
 
     def create_processors(self, network: Network) -> list[Processor]:
         self.start_round()

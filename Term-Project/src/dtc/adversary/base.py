@@ -10,6 +10,9 @@ class Adversary(ABC):
         self.w = w
         self.rng = rng
 
+    def bind(self, network, algorithm) -> None:
+        """Give adaptive adversaries access to the running system. Oblivious ones ignore it."""
+
     @abstractmethod
     def next_node(self) -> int:
         """Return the processor that receives the next trigger."""

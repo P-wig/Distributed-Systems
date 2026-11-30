@@ -8,13 +8,13 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
-from dtc.adversary import make_adversary
-from dtc.adversary.oblivious import OBLIVIOUS
+from dtc.adversary import ADVERSARIES, make_adversary
 from dtc.algorithms.registry import ALGORITHMS, get_algorithm
 from dtc.core.engine import run_simulation
 from dtc.core.metrics import Metrics
 from dtc.core.network import Network
 from dtc.core.rng import make_rng
+from dtc.derand.registry import variant_kwargs
 from dtc.experiments.config import ExperimentConfig, TrialSpec, expand_trials, load_config
 
 # Measured single-core speed on a laptop-class CPU; only used for the printed time estimate.
@@ -62,13 +62,14 @@ class LayerLoad:
 
 def run_trial_detailed(spec: TrialSpec) -> tuple[TrialResult, list[LayerLoad]]:
     """Build the network, algorithm and adversary for `spec`, run it, and collect metrics."""
-    if spec.variant:
-        raise NotImplementedError("derandomized variants are not implemented yet")
     metrics = Metrics(spec.n)
     network = Network(spec.n, metrics)
-    algorithm = get_algorithm(spec.algorithm)(spec.n, spec.w, make_rng(spec.seed, "algorithm"))
+    algorithm_cls = get_algorithm(spec.algorithm)
+    kwargs = variant_kwargs(algorithm_cls, spec.variant, spec.n)
+    algorithm = algorithm_cls(spec.n, spec.w, make_rng(spec.seed, "algorithm"), **kwargs)
     algorithm.setup(network)
     adversary = make_adversary(spec.adversary, spec.n, spec.w, make_rng(spec.seed, "adversary"))
+    adversary.bind(network, algorithm)
     result = run_simulation(algorithm, network, adversary, spec.w)
     trial = TrialResult(
         algorithm=spec.algorithm,
@@ -121,11 +122,11 @@ def validate_trials(trials: list[TrialSpec]) -> None:
     unknown = sorted({t.algorithm for t in trials} - set(ALGORITHMS))
     if unknown:
         raise KeyError(f"unknown algorithm(s) {unknown}; registered: {sorted(ALGORITHMS)}")
-    unknown = sorted({t.adversary for t in trials} - set(OBLIVIOUS))
+    unknown = sorted({t.adversary for t in trials} - set(ADVERSARIES))
     if unknown:
-        raise KeyError(f"unknown or unimplemented adversary(ies) {unknown}; available: {sorted(OBLIVIOUS)}")
-    if any(t.variant for t in trials):
-        raise NotImplementedError("derandomized variants are not implemented yet")
+        raise KeyError(f"unknown adversary(ies) {unknown}; available: {sorted(ADVERSARIES)}")
+    for algorithm, variant in {(t.algorithm, t.variant) for t in trials}:
+        variant_kwargs(ALGORITHMS[algorithm], variant, 2)  # raises for unknown or inapplicable variants
 
 
 def _write_csv(path: Path, rows: list, row_type: type) -> None:

@@ -14,6 +14,7 @@ from dtc.algorithms.layout import (
 from dtc.algorithms.registry import register
 from dtc.algorithms.tree_round import TreeRoundProcessor
 from dtc.core.network import Message, Network
+from dtc.core.outcome import TriggerOutcome
 from dtc.core.processor import Processor
 from dtc.derand.parent_selection import ParentSelector, RandomParent
 
@@ -56,6 +57,15 @@ class CoinProcessor(TreeRoundProcessor):
             self.c = 0
             self._send_coin(self.layers - 1)
 
+    def outcome(self) -> TriggerOutcome:
+        needed = max(1, self.tau - self.c)
+        target_layer = self.layers - 1
+        peek = getattr(self.selector, "peek", None)
+        target = None
+        if peek is not None:
+            target = layer_start(target_layer) + peek(self.pid, target_layer, layer_size(target_layer), self.round)
+        return TriggerOutcome(fires_coin=needed == 1, triggers_to_coin=needed, coin_target=target)
+
     def on_message(self, msg: Message) -> None:
         if msg.kind != "coin":
             self.handle_end_of_round(msg)
@@ -79,6 +89,7 @@ class CoinProcessor(TreeRoundProcessor):
 @register
 class CoinRand(Algorithm):
     name = "coin_rand"
+    randomness = "parent"
 
     def __init__(
         self, n: int, w: int, rng: random.Random, parent_selector: ParentSelector | None = None
@@ -91,6 +102,9 @@ class CoinRand(Algorithm):
     def layer_of(self, pid: int) -> int:
         """Heap layer. Processors beyond the internal layers are leaf-only and all land in layer L."""
         return heap_layer(pid)
+
+    def trigger_outcome(self, pid: int) -> TriggerOutcome:
+        return self.network.processors[pid].outcome()
 
     def create_processors(self, network: Network) -> list[Processor]:
         self.start_round()

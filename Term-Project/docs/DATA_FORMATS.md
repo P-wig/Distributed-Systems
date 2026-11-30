@@ -46,6 +46,13 @@ For input names `A B`, the tag is `A_B`. Written next to the results:
 
 Loaded data also gets a derived `w_factor` column (`n_squared`, `n_squared_log_n`, `n_cubed` or `other`).
 
+When the results contain derandomized variants (`variant` is not empty), the report also writes:
+
+- `data/results/<tag>_derand_ratios.csv`: mean `rounds`, `total_msgs`, `max_rcv_load` and `max_msg_load` per (algorithm, variant, n, adversary), the `failure_rate`, and `<metric>_vs_random`, the ratio to the randomized original (`variant` empty) facing the same adversary.
+- `figures/<tag>_derand_tree.png`, `_derand_ring.png` and `_derand_gap_vs_n.png`: loads and messages per adversary and variant, failure rates, and how the ratio to the random original changes with `n`. The generic figures in that case use only the randomized originals.
+
+In the `variant` column, an empty value is the paper's randomized algorithm. For the `adaptive` adversary against a randomized algorithm, nothing is predictable, so the adversary puts every trigger on one processor (processor n-1); see [DERANDOMIZATION.md](DERANDOMIZATION.md).
+
 ## Event traces: `data/traces/*.jsonl` (optional)
 
 One JSON object per line, written by `dtc.core.trace` and used by the demo for replay. Every event has `t` (logical time, integer) and `type`.
@@ -60,4 +67,4 @@ One JSON object per line, written by `dtc.core.trace` and used by the demo for r
 
 ## Experiment configs: `configs/*.yaml`
 
-Keys: `name`, `algorithms`, `variants` (optional), `n` (list), `w_factor` (one of `n_squared`, `n_squared_log_n`, `n_cubed`, or a list of them; `n_cubed` requires every `n <= 256`), `adversaries`, `seeds` (count).
+Keys: `name`, `algorithms`, `variants` (optional list of derandomized variants; `""` is the randomized original; one of `round_robin`, `staggered_round_robin`, `hashed`, `load_feedback`; a variant is skipped for algorithms whose random choice it does not replace), `n` (list), `w_factor` (one of `n_squared`, `n_squared_log_n`, `n_cubed`, or a list of them; `n_cubed` requires every `n <= 256`), `adversaries` (`uniform`, `single_node`, `few_nodes`, `bursty`, `permutation`, `adaptive`), `seeds` (count).

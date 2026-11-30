@@ -41,7 +41,10 @@ streamlit run demo/app.py
 | `comparison` | all algorithms, n = 16 to 1024, `w = n^2`, 5 adversaries, 30 seeds | about 1.5 min |
 | `growth` | vary `w` at fixed `n` (`n^2`, `n^2 log n`, `n^3`) so the growth fits can separate `log n` from `log w` | about 2 min |
 | `scaling` | n = 4096, `w = n^2` (16.8M triggers per trial) | about 1 min |
-| `derandomization` | derandomized variants and the adaptive adversary | not runnable yet |
+| `derandomization` | each algorithm's random choice replaced by deterministic rules (and the randomized original as the baseline), against uniform, few-node, single-node and adaptive triggers; n = 16 to 256, 30 seeds | about 3 min |
+| `derandomization_large` | the same at n = 1024 (the adaptive adversary scans every processor per coin, so those trials take about 5 min each) | about 6 min |
+
+Results and findings of the derandomization study are in [docs/DERANDOMIZATION.md](docs/DERANDOMIZATION.md).
 
 Simulation speed is about 1M triggers per second per core. `w = n^3` is limited to `n <= 256` (enforced by the config loader), and `w = n^2 log n` at `n = 4096` would take about two hours, so it is not configured.
 

@@ -26,11 +26,25 @@ def test_smoke_config_expands_to_all_trials():
     assert all(t.variant == "" for t in trials)
 
 
-def test_derandomization_config_includes_variants():
+def test_derandomization_config_includes_variants_and_skips_inapplicable_ones():
     cfg = load_config(CONFIGS / "derandomization.yaml")
     trials = expand_trials(cfg)
-    assert len(trials) == 3 * 4 * 3 * 3 * 30
-    assert {t.variant for t in trials} == set(cfg.variants)
+    assert cfg.variants[0] == ""  # the randomized original is the baseline
+    per_algorithm = {a: {t.variant for t in trials if t.algorithm == a} for a in cfg.algorithms}
+    assert per_algorithm["layered_rand"] == per_algorithm["coin_rand"] == set(cfg.variants)
+    assert per_algorithm["ring_rand"] == set(cfg.variants) - {"load_feedback"}
+    assert len(trials) == (5 + 5 + 4) * 3 * len(cfg.adversaries) * 30
+    assert "adaptive" in cfg.adversaries
+
+
+def test_unknown_variant_is_rejected(tmp_path):
+    path = tmp_path / "v.yaml"
+    path.write_text(
+        "name: v\nalgorithms: [layered_rand]\nvariants: [nope]\nn: [8]\nw_factor: n_squared\nadversaries: [uniform]\nseeds: 1\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="nope"):
+        load_config(path)
 
 
 def test_w_factor_list_expands_per_factor():

@@ -9,6 +9,7 @@ from dtc.algorithms.base import Algorithm
 from dtc.algorithms.layout import ring_right
 from dtc.algorithms.registry import register
 from dtc.core.network import Message, Network
+from dtc.core.outcome import TriggerOutcome
 from dtc.core.processor import Processor
 from dtc.derand.collection_policy import CollectionPolicy, RandomCollection
 
@@ -27,6 +28,11 @@ class RingProcessor(Processor):
         self.c += 1
         if self.policy.should_start(self.pid, self.w_hat, self.round):
             self._collect()
+
+    def outcome(self) -> TriggerOutcome:
+        peek = getattr(self.policy, "peek", None)
+        starts = None if peek is None else peek(self.pid, self.w_hat, self.round)
+        return TriggerOutcome(starts_collection=starts)
 
     def on_message(self, msg: Message) -> None:
         if msg.kind == "collect":
@@ -69,6 +75,7 @@ class RingProcessor(Processor):
 @register
 class RingRand(Algorithm):
     name = "ring_rand"
+    randomness = "collection"
     exact: ClassVar[bool] = False
 
     def __init__(
@@ -76,6 +83,9 @@ class RingRand(Algorithm):
     ) -> None:
         super().__init__(n, w, rng)
         self.collection_policy = collection_policy or RandomCollection(n, rng)
+
+    def trigger_outcome(self, pid: int) -> TriggerOutcome:
+        return self.network.processors[pid].outcome()
 
     def create_processors(self, network: Network) -> list[Processor]:
         self.start_round()

@@ -78,16 +78,32 @@ def test_root_layer_is_the_hotspot_for_centralized():
 
 
 def test_unknown_names_fail_before_running(tmp_path):
+    bad_adversary = write_config(tmp_path, name="badadv", adversaries="[nope]")
     with pytest.raises(SystemExit) as e:
-        main([str(CONFIGS / "derandomization.yaml"), "--out-dir", str(tmp_path)])  # adaptive adversary
-    assert "adaptive" in str(e.value)
+        main([str(bad_adversary), "--out-dir", str(tmp_path)])
+    assert "nope" in str(e.value)
     bad = write_config(tmp_path, name="bad", algorithms="[nope]")
     with pytest.raises(SystemExit):
         main([str(bad), "--out-dir", str(tmp_path)])
     assert not list(tmp_path.glob("*.csv"))
 
 
-def test_variants_are_rejected_until_implemented(tmp_path):
-    cfg = write_config(tmp_path, name="var", variants="[hashed]", adversaries="[uniform]")
-    with pytest.raises(SystemExit):
+def test_variants_run_and_are_recorded(tmp_path):
+    cfg = write_config(
+        tmp_path, name="var", algorithms="[layered_rand, ring_rand]", variants='["", hashed, load_feedback]',
+        n="[16]", adversaries="[uniform, adaptive]", seeds=1,
+    )
+    main([str(cfg), "--workers", "1", "--out-dir", str(tmp_path)])
+    results = pd.read_csv(tmp_path / "var.csv", keep_default_na=False)
+    pairs = set(zip(results["algorithm"], results["variant"]))
+    # load_feedback replaces a parent choice only, so RingRand skips it; "" is the original.
+    assert pairs == {("layered_rand", ""), ("layered_rand", "hashed"), ("layered_rand", "load_feedback"),
+                     ("ring_rand", ""), ("ring_rand", "hashed")}
+    assert (results["adversary"].unique() == ["uniform", "adaptive"]).all()
+
+
+def test_unknown_variant_is_rejected_when_loading(tmp_path):
+    cfg = write_config(tmp_path, name="badvar", variants="[nope]")
+    with pytest.raises(SystemExit) as e:
         main([str(cfg), "--out-dir", str(tmp_path)])
+    assert "nope" in str(e.value)
