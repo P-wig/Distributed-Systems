@@ -1,0 +1,379 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{float}
+% Reduce spacing around figures and tables
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{6pt plus 2pt minus 2pt}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+\begin{document}
+\title{Distributed Trigger Counting Algorithms}
+
+\author{
+\IEEEauthorblockA{
+\IEEEauthorblockN{Isaac Shepherd and Anita Woodford}
+\textit{Department of Electrical and Computer Engineering}\\
+\textit{The University of Texas at Austin}\\
+ECE 382N-- Distributed Systems Fall 2026\\
+December 2, 2026
+}
+}
+
+\maketitle
+
+\begin{abstract}
+Distributed trigger counting requires a system of processors to detect when the combined number of externally generated events reaches a specified threshold. The challenge is to minimize communication while preventing individual processors from becoming overloaded. In this study, we implement and evaluate a centralized baseline and three randomized algorithms: LayeredRand, CoinRand, and RingRand. We examine message complexity, processor load, scalability, trigger distributions, and the effects of replacing randomized decisions with deterministic strategies. The simulation results indicate that centralized counting minimizes total messages, whereas CoinRand provides a favorable balance between communication cost and receive load.  LayeredRand maintains comparable receive loads under the tested deterministic strategies. CoinRand is more sensitive to predictable parent selection, while deterministic RingRand exhibits a trade-off between correctness and communication cost. These results demonstrate the importance of randomness in distributed trigger counting under different adversarial conditions.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Distributed trigger counting, distributed systems, load balancing, message complexity, randomized algorithms
+\end{IEEEkeywords}
+
+\section{Introduction}
+The distributed trigger counting problem is defined on a fully connected graph of $n$ processors. An external source, referred to as an adversary, delivers triggers to processors in an undetermined order. The system must raise an alert when the combined count reaches a predetermined threshold $w$, where $w \gg n$. We denote the remaining number of triggers by $\hat{w}$.
+
+In this study, we investigate the trade-off between total message complexity and processor load balancing. We implement and evaluate four algorithms: Centralized, LayeredRand, CoinRand, and RingRand. Our experiments examine scalability, the effect of trigger distributions on communication load, and alternative parent-selection strategies.
+
+\section{Load Balancing}
+Total message complexity alone does not describe how communication is distributed. A system can have a low total message count while requiring a single processor to handle a disproportionate share of the work. A heavily loaded master processor may become a bottleneck, delaying detection of the threshold. If the master fails, the system may lose its accumulated count. Uneven workloads may also increase energy consumption and hardware wear at individual processors. These concerns motivate decentralized counting, although balanced communication does not itself establish fault tolerance.
+
+\section{Highway Traffic Example}
+Highway traffic monitoring is one application of distributed trigger counting discussed in~\cite{dtc}.
+
+Consider $n = 100$ roadside sensors monitoring highway traffic. Traffic authorities want an alert when $w= 10{,}000$ vehicles pass during one hour. No individual sensor observes the entire highway, so the sensors must coordinate to determine when their combined count reaches the threshold.
+
+If each vehicle crossing generates a separate report, the system sends $w =10{,}000$ messages. The objective is to reduce the total number of messages by aggregating local counts without missing the alert.
+
+\section{Evaluation Criteria }
+In our study, we evaluate the performance of the four algorithms using three communication metrics defined in~\cite{dtc}. Total messages measure the total number of messages exchanged among all processors. MaxRcvLoad measures the maximum number of messages received by any individual processor. MaxMsgLoad measures the maximum combined number of messages sent and received by any individual processor.
+
+Lower values indicate lower overall communication costs or a lower peak processor workload, depending on the metric.
+
+The algorithms studied in this work differ in how they aggregate counts and initiate communication: a fixed collector, a layered tree, tree-based coin forwarding, or a ring. These structures organize communication over the underlying fully connected network.
+
+\section{Algorithm Design}
+In our study, we implemented four distributed trigger counting algorithms in Python using a discrete-event simulator: Centralized, LayeredRand, CoinRand, and RingRand. These algorithms are based on the approaches described in\cite{dtc}. RingRand corresponds to the ring-based implementation of the ST-Rand algorithm.
+
+The centralized algorithm serves as a deterministic baseline for comparison with the three randomized algorithms. We investigate their communication complexity, processor load, and the effects of replacing randomized decisions with the deterministic selection strategies.
+
+\subsection{Centralized Algorithm}
+Processor 0 serves as the head processor and maintains the global count. Each processor accumulates local triggers and reports them to the head processor in batches of size $B$, defined as follows:
+
+\begin{equation}
+B = \frac{\hat{w}}{2n}.
+\end{equation}
+
+When the head processor accounts for at least half of the remaining triggers, it initiates the end-of-round procedure. The processors report their unreported triggers, allowing the head processor to determine the total number of triggers received during the round, denoted by $w'$
+
+The head processor updates the remaining trigger count as $\hat{w} \leftarrow \hat{w} - w'$, and recomputes the batch size for the next round.
+
+When $\hat{w} < 2n$, the batch size is set to $B = 1$.
+
+This approach reduces communication through batching but concentrates the receive workload at a fixed processor.  The theoretical message complexity is $O(n \log w)$\cite{dtc}.
+
+\subsection{LayeredRand}
+
+LayeredRand organizes processors into a layered binary tree. In the original algorithm, $n = 2^L - 1$, where $L$ is the number of layers. Layers $\ell$ contains $2^\ell$ processors.
+
+Each layer has a threshold defined as follows:
+
+\begin{equation}
+\tau(\ell) =
+\left\lceil
+\frac{\hat{w}}{4 \cdot 2^{\ell} \cdot \log(n+1)}
+\right\rceil.
+\end{equation}
+
+Each processor maintains a local counter $C(x)$. An external trigger increments the counter by one, while a coin received from the layer below increments the counter by  $\tau(\ell+1)$.
+
+When $C(x) \geq \tau(\ell)$, a non-root processor subtracts $\tau(\ell)$ from its counter and sends a coin to a uniformly selected processor in layer  $\ell-1$.
+
+
+When the root counter reaches $\lceil \hat{w}/2 \rceil$, it initiates the end-of-round procedure. A broadcast and reduction are performed to determine the exact number of triggers received during the round, denoted by $w'$. The remaining trigger count is updated as follows:
+
+\begin{equation}
+\hat{w} \leftarrow \hat{w} - w'.
+\end{equation}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.55\columnwidth]{LayeredRand.png}
+    \caption{LayeredRand communication structure.}\label{fig:layeredrand}
+\end{figure}
+
+The total message complexity is $O(n \log n \log w)$, and the maximum receive load is $O(\log n \log w)$  with high probability. The original analysis does not establish a separate maximum send-load bound\cite{dtc}.
+
+\subsection{CoinRand}
+CoinRand organizes processors into a layered binary tree. In the original algorithm,  $n = 2^L$, where all processors occupy the leaf layer and $n-1$ processors also occupy the internal layers.
+
+Unlike LayerRand, CoinRand uses a common threshold for all processors during each round, defined as follows:
+
+\begin{equation}
+\tau = \left\lceil \frac{\hat{w}}{4n} \right\rceil.
+\end{equation}
+
+Each processor maintains a local counter $C(x)$. When the counter reaches $\tau$, the processor resets its counter to zero and sends a coin to a uniformly randomly selected node in layer $L-1$.
+
+An internal node retains the first coin it receives. If it already holds a coin, it forwards the newly received coin to a randomly selected node in the layer above. 
+
+when a coin reaches the root, the end of round procedure begins. The exact number of triggers received during the round is calculated as 
+\begin{equation}
+w' = C_{\mathrm{sum}} + \tau N_{\mathrm{coins}},
+\end{equation}
+
+Where $C_{\mathrm{sum}}$  is the sum of the remaining local counters and $N_{\mathrm{coins}}$  is the total number of retained coins. 
+
+The remaining trigger count is updated for the next round. When $\hat{w} < n$, the original algorithm enters its second phase, reducing the number of internal layers and setting $\tau = 1$.
+
+The theoretical total message complexity is $O(n(\log n + \log w))$, and the maximum receive
+load is $O(\log n + \log w)$ with high probability\cite{dtc}.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.90\columnwidth]{CoinRand.png}
+    \caption{CoinRand coin forwarding and collection.}\label{fig:coinrand}
+\end{figure}
+
+\subsection{RingRand}
+RingRand organizes processors into a ring without a tree or coins. Each processor maintains a local counter $C(x)$. After each trigger, a processor initiates a collection with probability. 
+
+\begin{equation}
+p = \frac{8 \log n}{\hat{w}}.
+\end{equation}
+
+The constant 8 is a safety factor. By the time half the remaining triggers have arrived, the expected number of initiated collections is $4 \log n$, assuming the round has not already ended. 
+
+A running sum travels around the ring to obtain the current trigger count $w'$. A round ends when 
+
+\begin{equation}
+w' \geq \left\lceil \frac{\hat{w}}{2} \right\rceil.
+\end{equation}
+
+The remaining trigger count is updated and communicated to all processors around the ring. When $\hat{w} \leq 8 \log n$, the original algorithm uses a centralized counting procedure. 
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.90\columnwidth]{RingRand.png}
+    \caption{RingRand collection around the ring.}\label{fig:ringrand}
+\end{figure}
+
+The total message complexity is $O(n \log n \log w)$, and the maximum combined message load is $O(\log n \log w)$ with high probability. 
+Unlike LayeredRand and CoinRand, RingRand has a small probability of failing to raise the alert\cite{dtc}
+% Theoretical complexity comparison
+\begin{table}[H]
+    \caption{Theoretical randomized algorithm message
+    complexities\cite{dtc}.}\label{tab:complexity}
+    \centering
+    \resizebox{\columnwidth}{!}{%
+        \begin{tabular}{lccc}
+            \hline
+            Algorithm & Maximum send & Maximum receive
+            & Total messages \\
+            \hline
+            LayeredRand
+            & Not specified
+            & $O(\log n \log w)$
+            & $O(n \log n \log w)$ \\
+
+            CoinRand
+            & Not specified
+            & $O(\log n + \log w)$
+            & $O(n(\log n + \log w))$ \\
+
+            RingRand
+            & $O(\log n \log w)$
+            & $O(\log n \log w)$
+            & $O(n \log n \log w)$ \\
+            \hline
+        \end{tabular}%
+    }
+
+    \smallskip
+    \footnotesize
+    \raggedright
+    \textit{Randomized load bounds hold with high probability.}
+\end{table}
+
+\section{Experimental Results}
+Our simulations compare the four algorithms as the number of processors grow, using $w = n^2$ and uniformly distributed triggers. Figure~\ref{fig:messagesload} shows that centralized counting uses the fewest total messages but has a substantially greater maximum receive and combined message load. 
+
+CoinRand has the lowest maximum load among the tested algorithms under uniform triggers. LayeredRand and RingRand have comparable receive loads, although RingRand uses more total messages. 
+
+% Figure 4: Experimental message and processor loads
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.98\columnwidth,keepaspectratio]{messageAndLoad.png}
+    \caption{Total messages and maximum processor
+    loads under uniform triggers.}\label{fig:messagesload}
+\end{figure}
+
+\subsection{Measured vs Theoretical Growth}
+We compare measured total messages against fitted growth formulas to evaluate whether our simulation results are consistent with the theoretical message complexities described in\cite{dtc}.
+
+Our growth experiments vary the trigger threshold $w$ while holding the number of processors $n$ is fixed, using $w = n^2$, $w = n^2 \log n$, and $w = n^3$. This allows the effect of $\log n$ and $\log w$ to be distinguished. 
+
+The centralized algorithm fits $n \log w$ with the smallest mean fitting an error of 2.8\%. LayeredRand fits $n \log n \log w$ with the largest mean fitting error of 12.8\%. The deviations at a smaller value of $n$ may be attributed to rounding and constant factors. 
+
+CoinRand fits $n \log w$ with a mean fitting error of 8.4\%. This is consistent with the theoretical message complexity of $O(n(\log n + \log w))$ under the assumption that $w \geq n$. 
+
+RingRand fits $n \log n \log w$ with a mean fitting error of 5.6\%, it is the smallest among the randomized algorithms. 
+
+Figure~\ref{fig:theoreticalgrowth} compares the measured message counts with the best-fitting growth formulas. These results are consistent with the theoretical growth rates under the tested configurations but do not constitute a mathematical proof of the complexity bounds. 
+
+% Figure 5: Measured versus theoretical growth
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.98\columnwidth,keepaspectratio]{liveResults.png}
+    \caption{Measured message complexity compared
+    with fitted growth formulas.}\label{fig:theoreticalgrowth}
+\end{figure}
+
+\subsection{Effect of Trigger Distribution}
+
+We evaluated how different trigger distributions affect processor load using  using $n = 256$ and
+$w = n^2 = 65{,}536$. The uniform adversary distributes triggers randomly across all processors, where the few-nodes adversary directs all triggers to four processors. 
+
+The centralized algorithm exhibits high maximum receive and combined message loads under both trigger distributions because communication is concentrated at the head processor. 
+
+LayeredRand and CoinRand maintain relatively low receive loads because coins are forwarded to randomly selected processors. however, their combined message loads increase when triggers are concentrated on four processors, since these processors initiate more coin messages. 
+
+RingRand exhibits the same max receive and combined message loads under both tested trigger distributions. The collection procedure is initiated probabilistically after each trigger, independently of which processor receives the trigger. 
+
+These results demonstrate that trigger distribution affects processor load differently depending on the communication structure and randomized decisions used by each algorithm. 
+
+% Table II: Effect of trigger distribution
+\begin{table}[H]
+    \caption{Trigger-pattern comparison at $n = 256$
+    and $w = 65{,}536$ (rounded experimental values).}\label{tab:triggerpatterns}
+    \centering
+    \resizebox{\columnwidth}{!}{%
+        \begin{tabular}{lrrrr}
+            \hline
+            & \multicolumn{2}{c}{MaxRcvLoad}
+            & \multicolumn{2}{c}{MaxMsgLoad} \\
+            \cline{2-3}\cline{4-5}
+            Algorithm & Uniform & Few nodes
+            & Uniform & Few nodes \\
+            \hline
+            Centralized & 5.2k & 6.7k & 12k & 15k \\
+            LayeredRand & 382 & 413 & 632 & 2.7k \\
+            CoinRand & 122 & 165 & 263 & 1.4k \\
+            RingRand & 396 & 396 & 792 & 792 \\
+            \hline
+        \end{tabular}%
+    }
+\end{table}
+
+\subsection{Cost Vs Balance}
+We examined the trade-off between total message complexity and maximum receive load at $n = 256$ and $w = n^2$ under the two tested trigger distributions.
+
+The centralized algorithm has the lowest total communication cost but the highest maximum receive load. CoinRand has a favorable balance between communication cost and receive load, requiring twice as many messages as the centralized algorithms.
+
+LayeredRand has a communication cost comparable to CoinRand but approximately three times its maximum receive load. RingRand has a receive load comparable to LayeredRand but a much higher total communication cost.
+
+These experimental observations are consistent with the improved theoretical receive-load bound of CoinRand described in\cite{dtc}. However, RingRand provides a theoretical bound on the combined message load that is not established for LayeredRand or CoinRand.
+
+Our results demonstrate that minimizing total communication does not necessarily minimize individual processor workload.
+% Reference the experimental comparison figure
+Figure~\ref{fig:CostVsBlnc} illustrates the
+relationship between total communication cost
+and maximum receive load.
+
+% Figure 6: Cost versus balance
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.98\columnwidth,keepaspectratio]{CostVsBlnc.png}
+    \caption{Communication cost versus maximum
+    receive load at $n = 256$ and $w = n^2$.}\label{fig:CostVsBlnc}
+\end{figure}
+
+\section{Simulation Architecture and Methodology}
+\subsection{Simulator Architecture}
+We implemented a discrete-event simulator in Python to evaluate the distributed trigger counting algorithms without requiring a physical distributed system.
+
+The simulation core consists of processors, a communication network, an event engine, a metrics component, a seeded random number generator, and a trace recorder. Each processor handles external triggers and incoming messages. The network records communication between processors, allowing total messages, MaxRcvLoad, and MaxMsgLoad to be measured.
+
+The four algorithms use a common algorithm interface, allowing randomized and deterministic strategies to be evaluated within the same simulation environment.
+
+Experiments are configured using YAML files and executed in parallel. The results are stored in CSV files and processed by the analysis component to generate comparison graphs and growth-rate fits. Seeded random number generation supports reproducibility across experimental runs.
+
+\subsection{Experimental Configuration}
+Our experiments evaluated the algorithms using $n = 16, 64, 256, 1024$, and $4096$ processors. The comparison experiments use a trigger threshold of $w = n^2$.
+
+Additional growth experiments vary the threshold using $w = n^2$, $w = n^2 \log n$, and $w = n^3$. The cubic threshold is restricted to configurations where $n \leq 256$ because of computational cost.
+
+Configurations use 30 seeds, except derandomization experiments at $n = 1024$, which use two. Trigger distributions include uniform, few-node, single-node, bursty, and random permutation, with and adaptive adversary included in the derandomization study.
+
+We evaluate communication efficiency and processor load using total messages MaxRcvLoad, and MaxMsgLoad.
+
+\section{Derandomization Strategies}
+We investigate whether deterministic strategies can replace randomized decisions without significantly increasing communication cost or processor load. These decisions involve parent selection in LayeredRand and CoinRand and collection initiation in RingRand.
+
+\subsection{Deterministic Parent Selection}
+We evaluate four deterministic alternatives for LayeredRand and CoinRand. Round robin selects parents in a fixed order, while staggered round robin uses processor specific starting offsets to reduce the load concentration. Hash-based selection uses a fixed hash function, while two-choice feedback selects between two hashed candidates based on the sender's local selection history. 
+\subsection{Deterministic Collection Policies}
+RingRand uses randomness to determine when collections begin. Deterministic alternative use local trigger counts instead. Frequent collections increase communication cost, while infrequent collections risk missing the global threshold. These policies must therefore balance communication efficiency and correctness. 
+
+
+\subsection{Adaptive Adversary}
+Unlike an oblivious adversary, an adaptive adversary exploits predictable algorithm decisions when distributing triggers. For deterministic parent selection, it attempts to concentrate communication at specific processors. This evaluates whether deterministic strategies preserve load balancing under unfavorable trigger distributions. 
+
+
+\subsection{Derandomization Results }
+Figure~\ref{fig:derandomization} compares randomized and deterministic parent selection at $n=256$ under uniform, few-node, single-node, and adaptive adversaries. 
+
+LayeredRand maintains comparable receive loads, with 400 for randomized selection and 436--438 for deterministic alternatives under the adaptive adversary. 
+
+CoinRand is more sensitive to deterministic selection. Under uniform triggers, staggered round robin reduces MaxRcvLoad from 124 to 110. Under the adaptive adversary, MaxRcvLoad increases from 163 to 465, 306, 263, and 231 for the round robin, staggered round robin, hashed-based selection and two-choice feedback. 
+
+Total message also increase from approx.30,000 to 59,000 for round robin and 41,000 for two-choice feedback under the adaptive adversary. 
+
+Deterministic strategies can perform favorably under certain trigger distributions but remain vulnerable to adaptive adversaries. These results do not establish equivalent theoretical guarantees. 
+
+% Figure 7: Randomized versus deterministic strategies
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=0.98\columnwidth,keepaspectratio]
+    {randomvsdeterministic.png}
+    \caption{Randomized versus deterministic
+    parent selection at $n=256$.}\label{fig:derandomization}
+\end{figure}
+
+\section*{Conclusion}
+The study demonstrates the trade off between communication complexity, and processor load balancing. Centralized counting minimizes total messages but concentrates the workload on one processor. CoinRand provides a favorable balance between communication cost and receive load, while RingRand maintains consistent loads across the two tested trigger distributions. 
+
+The measured message complexities are consistent with the theoretical growth rates described in\cite{dtc}. Derandomization results show that LayeredRand maintains comparable receive loads, while CoinRand is more sensitive to predictable selection under adaptive adversarial conditions.
+
+Future work could investigate deterministic strategies that preserve communication efficiency, load balancing, and correctness guarantees.
+\section*{Acknowledgment}
+% Begin the IEEE reference section
+\begin{thebibliography}{00}
+
+% Original distributed trigger counting research paper
+\bibitem{dtc}
+V. T. Chakaravarthy, A. R. Choudhury,
+V. K. Garg, and Y. Sabharwal,
+``Efficient Decentralized Algorithms for the
+Distributed Trigger Counting Problem''
+Nov. 15, 2011.
+
+% Project implementation and documentation
+\bibitem{implementation}
+I. Shepherd and A. Woodford,
+``Distributed Trigger Counting''
+GitHub repository, 2026.
+[Online]. Available:
+\bibitem{Acknowledgement} The authors acknowledge the use of OpenAI's ChatGPT to assist with software development, technical explanations, document organization, language refinement, and LaTeX formatting. The authors take full responsibility for the implementation. % End the IEEE reference section
+
+\end{thebibliography}
+
+
+
+
+\end{document}
