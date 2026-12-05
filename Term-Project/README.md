@@ -48,4 +48,4 @@ Results and findings of the derandomization study are in [docs/DERANDOMIZATION.m
 
 Simulation speed is about 1M triggers per second per core. `w = n^3` is limited to `n <= 256` (enforced by the config loader), and `w = n^2 log n` at `n = 4096` would take about two hours, so it is not configured.
 
-The demo is a placeholder until implemented.
+The demo is the **live load race**: all four algorithms count the same triggers side by side, one bar per processor. Pick an adversary (uniform, few_nodes, single_node, adaptive), start the race, and race again. Optionally replace the random choices with a deterministic rule. See [demo/README.md](demo/README.md).

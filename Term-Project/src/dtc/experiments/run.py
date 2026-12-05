@@ -60,8 +60,8 @@ class LayerLoad:
     max_msg_load: int
 
 
-def run_trial_detailed(spec: TrialSpec) -> tuple[TrialResult, list[LayerLoad]]:
-    """Build the network, algorithm and adversary for `spec`, run it, and collect metrics."""
+def build_trial(spec: TrialSpec):
+    """Create the metrics, network, algorithm and adversary for `spec`, ready to receive triggers."""
     metrics = Metrics(spec.n)
     network = Network(spec.n, metrics)
     algorithm_cls = get_algorithm(spec.algorithm)
@@ -70,6 +70,12 @@ def run_trial_detailed(spec: TrialSpec) -> tuple[TrialResult, list[LayerLoad]]:
     algorithm.setup(network)
     adversary = make_adversary(spec.adversary, spec.n, spec.w, make_rng(spec.seed, "adversary"))
     adversary.bind(network, algorithm)
+    return metrics, network, algorithm, adversary
+
+
+def run_trial_detailed(spec: TrialSpec) -> tuple[TrialResult, list[LayerLoad]]:
+    """Build the network, algorithm and adversary for `spec`, run it, and collect metrics."""
+    metrics, network, algorithm, adversary = build_trial(spec)
     result = run_simulation(algorithm, network, adversary, spec.w)
     trial = TrialResult(
         algorithm=spec.algorithm,
